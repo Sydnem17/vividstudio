@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+/**
+ * The studio chrome. Calm on purpose: one workspace, quiet surfaces, and no
+ * control competing for attention until it is relevant.
+ *
+ * ATAG Part A applies here — the authoring interface itself must be usable by
+ * authors with disabilities — so focus styling and target sizes are set once,
+ * globally, rather than per component.
+ */
+
+@theme {
+  --color-studio-bg: #f7f8f8;
+  --color-studio-panel: #ffffff;
+  --color-studio-line: #e2e6e5;
+  --color-studio-ink: #16211f;
+  --color-studio-muted: #5c6b68;
+  --color-studio-brand: #1f5f5b;
+  --color-studio-accent: #b1481a;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-studio-bg);
+  color: var(--color-studio-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-studio-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Studio controls also meet the 24×24 minimum target size. */
+button,
+[role="button"],
+summary {
+  min-height: 32px;
+}
+
+.studio-field {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--color-studio-line);
+  border-radius: 8px;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.875rem;
+  background: #fff;
+  color: inherit;
+}
+.studio-field:hover {
+  border-color: #c9d1cf;
+}
+
+.studio-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-studio-muted);
+  margin-bottom: 0.25rem;
+}
+
+.studio-help {
+  font-size: 0.75rem;
+  color: var(--color-studio-muted);
+  margin-top: 0.25rem;
+}
+
+/* The canvas hosts learner CSS; keep studio styles from leaking into it. */
+.vs-canvas .vs-app {
+  background: transparent;
+}
+.vs-canvas .vs-topbar,
+.vs-canvas .vs-contents,
+.vs-canvas .vs-nav,
+.vs-canvas .vs-skip {
+  display: none;
+}
+.vs-canvas .vs-layout {
+  display: block;
+  padding: 0;
+  max-width: none;
+}
+
+.block-shell {
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  padding: 0.5rem;
+  margin: 0 -0.5rem;
+}
+.block-shell:hover {
+  border-color: #dfe5e4;
+}
+.block-shell[data-selected="true"] {
+  border-color: var(--color-studio-brand);
+  background: #fbfdfc;
+}
+
+/* Content inside the canvas is a preview, not a form to fill in. */
+.vs-canvas :is(input, textarea, button, summary, a) {
+  pointer-events: none;
+}

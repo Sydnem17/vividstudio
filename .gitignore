@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local course store (file-backed authoring data)
+.data/
+
+# Published packages
+.publish/
+
+.env
+.env.local
+.DS_Store
