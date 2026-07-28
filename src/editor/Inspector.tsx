@@ -14,6 +14,7 @@ import {
   SelectField,
   TextField,
 } from "./fields";
+import { ImageField } from "./ImageField";
 import { useEditor, useSelectedLesson } from "./store";
 
 /**
@@ -194,12 +195,21 @@ function BlockInspector({ block }: { block: Block }) {
     case "image":
       return (
         <>
-          <FieldGroup title="Image">
-            <TextField
-              label="Image URL"
-              value={block.src}
-              placeholder="https://…"
-              onChange={(src) => patch({ src })}
+          <FieldGroup title="Source">
+            <ImageField
+              label="File"
+              value={{
+                src: block.src,
+                naturalWidth: block.naturalWidth,
+                naturalHeight: block.naturalHeight,
+              }}
+              onChange={(image) =>
+                patch({
+                  src: image.src,
+                  naturalWidth: image.naturalWidth,
+                  naturalHeight: image.naturalHeight,
+                })
+              }
             />
             <SelectField
               label="Width"
@@ -218,6 +228,13 @@ function BlockInspector({ block }: { block: Block }) {
             />
           </FieldGroup>
           <FieldGroup title="Accessibility">
+            {/* The decision is put in front of the author as soon as an image
+                exists, rather than being discovered by preflight later. */}
+            {block.src && !block.decorative && !block.alt.trim() ? (
+              <p className="rounded-lg border border-studio-accent/40 bg-studio-accent/5 p-2 text-xs">
+                This image still needs alternative text, or marking as decorative.
+              </p>
+            ) : null}
             <CheckField
               label="Decorative — adds nothing to the meaning"
               checked={block.decorative}
@@ -319,6 +336,16 @@ function BlockInspector({ block }: { block: Block }) {
                     patch({
                       steps: block.steps.map((item) =>
                         item.id === step.id ? { ...item, body } : item,
+                      ),
+                    })
+                  }
+                />
+                <StepImageField
+                  image={step.image}
+                  onChange={(image) =>
+                    patch({
+                      steps: block.steps.map((item) =>
+                        item.id === step.id ? { ...item, image } : item,
                       ),
                     })
                   }
@@ -604,6 +631,7 @@ function ScenarioInspector({ block }: { block: Extract<Block, { type: "scenario"
           help="Enough detail that the decision is genuinely difficult."
         />
         <TextField label="Prompt" value={block.prompt} onChange={(prompt) => patch({ prompt })} />
+        <StepImageField image={block.image} onChange={(image) => patch({ image })} />
       </FieldGroup>
 
       <FieldGroup title="Choices and consequences">
@@ -719,6 +747,56 @@ function ScenarioInspector({ block }: { block: Extract<Block, { type: "scenario"
 }
 
 // ─── Small shared controls ───────────────────────────────────────────────────
+
+type EmbeddedImage = { src: string; alt: string; naturalWidth?: number; naturalHeight?: number };
+
+/**
+ * The optional image on a step or a decision. These have no decorative option:
+ * an image inside a process step or a workplace situation is there to carry
+ * information, so it always needs a description.
+ */
+function StepImageField({
+  image,
+  onChange,
+}: {
+  image: EmbeddedImage | undefined;
+  onChange: (image: EmbeddedImage | undefined) => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <ImageField
+        label="Image (optional)"
+        value={{
+          src: image?.src ?? "",
+          naturalWidth: image?.naturalWidth,
+          naturalHeight: image?.naturalHeight,
+        }}
+        onChange={(next) =>
+          onChange(
+            next.src
+              ? {
+                  src: next.src,
+                  alt: image?.alt ?? "",
+                  naturalWidth: next.naturalWidth,
+                  naturalHeight: next.naturalHeight,
+                }
+              : undefined,
+          )
+        }
+      />
+      {image?.src ? (
+        <TextField
+          label="Alternative text"
+          multiline
+          rows={2}
+          value={image.alt}
+          onChange={(alt) => onChange({ ...image, alt })}
+          help="Describe what the image shows the learner."
+        />
+      ) : null}
+    </div>
+  );
+}
 
 function RepeatableStrings({
   label,

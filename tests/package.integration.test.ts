@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
 import JSZip from "jszip";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { publish } from "@/publish/package";
+import { assetRef } from "@/renderer/assets";
+import { saveAsset } from "@/server/assets";
 import { course, lesson, mcq, scenario } from "./fixtures";
 
 /**
@@ -254,6 +258,139 @@ async function answerCorrectly(page: Page) {
   await page.click("[data-vs-submit]");
   await settled(page);
 }
+
+describe("media in packages", () => {
+  /**
+   * A real, decodable 1×1 PNG. It matters that this is valid rather than merely
+   * PNG-shaped: asserting only that bytes match would pass happily on an image
+   * no browser can actually render.
+   */
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNgYGAAAAAEAAHI6uv5AAAAAElFTkSuQmCC",
+    "base64",
+  );
+
+  it("copies referenced images into the package and points at them relatively", async () => {
+    const courseId = `crs_media_${Date.now()}`;
+    const record = await saveAsset(courseId, {
+      filename: "diagram.png",
+      mime: "image/png",
+      data: PNG,
+      width: 1,
+      height: 1,
+    });
+
+    const withImage = course({
+      id: courseId,
+      sections: [
+        {
+          id: "s",
+          title: "S",
+          lessons: [
+            lesson("l1", "Only lesson", [
+              {
+                id: "i1",
+                type: "image",
+                src: assetRef(record.id),
+                alt: "A worked diagram",
+                decorative: false,
+                width: "wide",
+                naturalWidth: 1,
+                naturalHeight: 1,
+              },
+            ]),
+          ],
+        },
+      ],
+    });
+
+    try {
+      const result = await publish(withImage, "scorm12");
+      const zip = await JSZip.loadAsync(result.bytes);
+      const packaged = `assets/${record.id}.png`;
+
+      // The file itself travels, byte for byte.
+      expect(zip.file(packaged)).not.toBeNull();
+      expect(Buffer.from(await zip.file(packaged)!.async("uint8array"))).toEqual(PNG);
+
+      // Referenced by a relative path: an LMS serves packages from a path
+      // nobody can predict, so anything absolute would break.
+      const html = await zip.file("index.html")!.async("string");
+      expect(html).toContain(`src="${packaged}"`);
+      expect(html).not.toContain("asset:");
+      expect(html).not.toContain("/api/courses/");
+
+      // And declared in the manifest, or some LMSs will not extract it.
+      const manifest = await zip.file("imsmanifest.xml")!.async("string");
+      expect(manifest).toContain(`<file href="${packaged}" />`);
+
+      expect(result.assets).toMatchObject({ count: 1, missing: [] });
+
+      // Finally, prove the browser can actually decode and display it when the
+      // package is served the way an LMS serves one.
+      const page = await browser.newPage();
+      await page.addInitScript(installMockLms, "");
+      await page.route("**/*", async (route) => {
+        const path = new URL(route.request().url()).pathname.replace(/^\//, "");
+        const file = zip.file(path === "" ? "index.html" : path);
+        if (!file) return route.fulfill({ status: 404, body: "" });
+        await route.fulfill({
+          body: Buffer.from(await file.async("uint8array")),
+          contentType: path.endsWith(".png") ? "image/png" : "text/html; charset=utf-8",
+        });
+      });
+      await page.goto("http://lms.test/index.html", { waitUntil: "load" });
+
+      const rendered = page.locator(".vs-lesson:not([hidden]) img");
+      await rendered.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => {
+        const img = document.querySelector<HTMLImageElement>(".vs-lesson:not([hidden]) img");
+        return Boolean(img?.complete && img.naturalWidth > 0);
+      });
+      expect(await rendered.getAttribute("alt")).toBe("A worked diagram");
+      await page.close();
+    } finally {
+      await rm(join(process.cwd(), ".data", "assets", courseId), {
+        recursive: true,
+        force: true,
+      });
+    }
+  });
+
+  it("publishes without the image rather than failing when a file has gone", async () => {
+    const orphaned = course({
+      id: `crs_orphan_${Date.now()}`,
+      sections: [
+        {
+          id: "s",
+          title: "S",
+          lessons: [
+            lesson("l1", "Only lesson", [
+              {
+                id: "i1",
+                type: "image",
+                src: assetRef("ast_deleted"),
+                alt: "Gone",
+                decorative: false,
+                width: "wide",
+              },
+            ]),
+          ],
+        },
+      ],
+    });
+
+    const result = await publish(orphaned, "scorm12");
+    // Reported to the author rather than silently shipping a broken course.
+    expect(result.assets.missing).toEqual(["ast_deleted"]);
+
+    // The learner sees nothing at all, not a broken-image icon with alt text
+    // announcing an image that is not there.
+    const html = await (await JSZip.loadAsync(result.bytes)).file("index.html")!.async("string");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("asset:");
+  });
+});
 
 describe("accessibility of the published output", () => {
   it("gives the question a fieldset, legend and native radio inputs", async () => {

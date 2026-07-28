@@ -105,6 +105,23 @@ export function allBlocks(course: Course): { lesson: Lesson; block: Block }[] {
   );
 }
 
+/** Every image source in the course, wherever a block can carry one. */
+export function allImageSources(course: Course): string[] {
+  const sources: string[] = [];
+  for (const { lesson } of allLessons(course)) {
+    for (const block of lesson.blocks) {
+      if (block.type === "image" && block.src) sources.push(block.src);
+      if (block.type === "scenario" && block.image?.src) sources.push(block.image.src);
+      if (block.type === "steps") {
+        for (const step of block.steps) {
+          if (step.image?.src) sources.push(step.image.src);
+        }
+      }
+    }
+  }
+  return sources;
+}
+
 /**
  * Stable ordering for runtime state. Interaction indices are positional, so the
  * suspend_data codec and this list must agree; both derive from document order.

@@ -1,5 +1,6 @@
 import type { Course } from "@/schema/course";
 import { allLessons, interactionIndex } from "@/schema/course";
+import { passthroughResolver, type AssetResolver } from "./assets";
 import { LessonView } from "./LessonView";
 
 /**
@@ -8,7 +9,13 @@ import { LessonView } from "./LessonView";
  * at a time. That keeps the package to a single file, makes the whole course
  * printable, and means "next" costs no network request inside an LMS frame.
  */
-export function CourseDocument({ course }: { course: Course }) {
+export function CourseDocument({
+  course,
+  resolveAsset = passthroughResolver,
+}: {
+  course: Course;
+  resolveAsset?: AssetResolver;
+}) {
   const indices: Record<string, number> = {};
   interactionIndex(course).forEach((entry, index) => {
     indices[entry.blockId] = index;
@@ -69,6 +76,7 @@ export function CourseDocument({ course }: { course: Course }) {
               lesson={lesson}
               interactionIndices={indices}
               hidden={index !== 0}
+              resolveAsset={resolveAsset}
             />
           ))}
 

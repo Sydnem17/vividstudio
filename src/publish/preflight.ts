@@ -265,6 +265,17 @@ function checkBlock(course: Course, lesson: Lesson, block: Block, findings: Find
           ...at,
         });
       }
+      if (isExternal(block.src)) {
+        findings.push({
+          id: `image-external-${block.id}`,
+          severity: "advice",
+          category: "structure",
+          message: `An image in "${lesson.title}" is loaded from another website.`,
+          repair:
+            "Upload the image instead. External images break offline, and some LMSs block them.",
+          ...at,
+        });
+      }
       if (!block.decorative && ALT_NOISE.test(block.alt.trim())) {
         findings.push({
           id: `image-weak-alt-${block.id}`,
@@ -378,7 +389,34 @@ function checkBlock(course: Course, lesson: Lesson, block: Block, findings: Find
       break;
     }
 
+    case "steps": {
+      for (const [index, step] of block.steps.entries()) {
+        if (step.image?.src && !step.image.alt.trim()) {
+          findings.push({
+            id: `step-image-no-alt-${block.id}-${step.id}`,
+            severity: "blocker",
+            category: "accessibility",
+            message: `The image on step ${index + 1} in "${lesson.title}" has no alternative text.`,
+            repair: "Describe what the image shows. Images inside a process always carry meaning.",
+            ...at,
+          });
+        }
+      }
+      break;
+    }
+
     case "scenario": {
+      if (block.image?.src && !block.image.alt.trim()) {
+        findings.push({
+          id: `scenario-image-no-alt-${block.id}`,
+          severity: "blocker",
+          category: "accessibility",
+          message: `The image on a decision in "${lesson.title}" has no alternative text.`,
+          repair:
+            "Describe what the image shows. If the learner is judging a situation, they all need to see it.",
+          ...at,
+        });
+      }
       if (!toPlainText(block.situation)) {
         findings.push({
           id: `scenario-no-situation-${block.id}`,
@@ -499,6 +537,11 @@ export function parseHex(color: string): [number, number, number] | null {
     parseInt(hex.slice(2, 4), 16),
     parseInt(hex.slice(4, 6), 16),
   ];
+}
+
+/** Anything not stored as an uploaded asset is fetched from somewhere else. */
+function isExternal(src: string): boolean {
+  return /^https?:\/\//i.test(src.trim());
 }
 
 function average(values: number[]): number {

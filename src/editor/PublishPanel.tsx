@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { estimateSuspend } from "@/runtime/estimate";
 import { runPreflight } from "@/publish/preflight";
 import { NumberField, SelectField, TextField } from "./fields";
@@ -16,6 +16,27 @@ export function PublishPanel() {
   const report = useMemo(() => runPreflight(course), [course]);
   const suspend = useMemo(() => estimateSuspend(course), [course]);
   const suspendPercent = Math.min(100, Math.round((suspend.characters / 4096) * 100));
+
+  // Media lives on the server, so its weight has to be asked for rather than
+  // computed from the course document.
+  const [assets, setAssets] = useState<{
+    count: number;
+    totalBytes: number;
+    missing: string[];
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/courses/${course.id}/publish`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (!cancelled && body?.assets) setAssets(body.assets);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [course.id, dirty]);
 
   async function download(target: "scorm12" | "web") {
     setBusy(target);
@@ -90,6 +111,30 @@ export function PublishPanel() {
             </p>
           ))}
         </div>
+
+        {assets ? (
+          <div className="mt-5 border-t border-studio-line pt-4">
+            <div className="flex items-baseline justify-between">
+              <p className="text-sm font-semibold">Media</p>
+              <p className="text-sm">
+                {assets.count === 0
+                  ? "No images"
+                  : `${assets.count} image${assets.count === 1 ? "" : "s"}, ${formatBytes(assets.totalBytes)}`}
+              </p>
+            </div>
+            <p className="studio-help">
+              Images travel inside the package, so learners are never left waiting on another
+              website — and the course works offline.
+            </p>
+            {assets.missing.length > 0 ? (
+              <p className="mt-1 text-sm text-studio-accent">
+                {assets.missing.length} image
+                {assets.missing.length === 1 ? " is" : "s are"} still referenced but the file is
+                missing. Those blocks will publish empty.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -159,6 +204,12 @@ export function PublishPanel() {
       </section>
     </div>
   );
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function PreflightLine({

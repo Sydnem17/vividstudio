@@ -1,6 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
 import { BlockView } from "@/renderer/BlockView";
+import { editorResolver } from "@/renderer/assets";
 import { learnerCss } from "@/renderer/styles";
 import { interactionIndex } from "@/schema/course";
 import { AddContent } from "./AddContent";
@@ -20,6 +22,7 @@ export function Canvas() {
   const moveBlock = useEditor((state) => state.moveBlock);
   const deleteBlock = useEditor((state) => state.deleteBlock);
   const duplicateBlock = useEditor((state) => state.duplicateBlock);
+  const resolveAsset = useMemo(() => editorResolver(course.id), [course.id]);
 
   if (!lesson) {
     return (
@@ -98,7 +101,11 @@ export function Canvas() {
                     Empty {block.type} block — add its content in the panel on the right.
                   </p>
                 ) : (
-                  <BlockView block={block} interactionIndex={indices[block.id]} />
+                  <BlockView
+                    block={block}
+                    interactionIndex={indices[block.id]}
+                    resolveAsset={resolveAsset}
+                  />
                 )}
               </div>
             );

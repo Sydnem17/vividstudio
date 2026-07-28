@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Block } from "@/schema/blocks";
+import { passthroughResolver, type AssetResolver } from "./assets";
 import { renderInline, renderParagraphs } from "./inline";
 
 /**
@@ -16,9 +17,22 @@ export interface BlockViewProps {
   block: Block;
   /** Position in the course-wide interaction list; the player's state index. */
   interactionIndex?: number;
+  /**
+   * Turns `asset:` references into URLs for wherever this is being rendered.
+   *
+   * Passed explicitly rather than through React context: the publish pipeline
+   * renders this tree with react-dom/server from a route handler, and a context
+   * provider would have to be a client module there — which the App Router
+   * cannot render. Three levels of prop is the cheaper honesty.
+   */
+  resolveAsset?: AssetResolver;
 }
 
-export function BlockView({ block, interactionIndex }: BlockViewProps): ReactNode {
+export function BlockView({
+  block,
+  interactionIndex,
+  resolveAsset = passthroughResolver,
+}: BlockViewProps): ReactNode {
   switch (block.type) {
     case "heading": {
       const Tag = block.level === 2 ? "h2" : "h3";
@@ -42,11 +56,14 @@ export function BlockView({ block, interactionIndex }: BlockViewProps): ReactNod
     case "image": {
       if (!block.src) return null;
       const image = (
-        <img
+        <Picture
           className={`vs-image vs-image--${block.width}`}
           src={block.src}
           alt={block.decorative ? "" : block.alt}
-          {...(block.longDescription ? { "aria-describedby": `${block.id}-desc` } : {})}
+          naturalWidth={block.naturalWidth}
+          naturalHeight={block.naturalHeight}
+          describedBy={block.longDescription ? `${block.id}-desc` : undefined}
+          resolve={resolveAsset}
         />
       );
       if (!block.caption && !block.longDescription) return image;
@@ -103,7 +120,14 @@ export function BlockView({ block, interactionIndex }: BlockViewProps): ReactNod
                 <h4 className="vs-steps__step-title">{step.title}</h4>
                 {renderParagraphs(step.body)}
                 {step.image?.src ? (
-                  <img className="vs-image vs-image--wide" src={step.image.src} alt={step.image.alt} />
+                  <Picture
+                    className="vs-image vs-image--wide"
+                    src={step.image.src}
+                    alt={step.image.alt}
+                    naturalWidth={step.image.naturalWidth}
+                    naturalHeight={step.image.naturalHeight}
+                    resolve={resolveAsset}
+                  />
                 ) : null}
               </li>
             ))}
@@ -161,7 +185,13 @@ export function BlockView({ block, interactionIndex }: BlockViewProps): ReactNod
       );
 
     case "scenario":
-      return <ScenarioView block={block} interactionIndex={interactionIndex} />;
+      return (
+        <ScenarioView
+          block={block}
+          interactionIndex={interactionIndex}
+          resolveAsset={resolveAsset}
+        />
+      );
 
     case "reflection":
       return (
@@ -191,6 +221,49 @@ export function BlockView({ block, interactionIndex }: BlockViewProps): ReactNod
     case "divider":
       return <hr className="vs-divider" />;
   }
+}
+
+/**
+ * Every image in the renderer goes through here, so asset resolution and the
+ * intrinsic-size attributes are applied once rather than at each call site.
+ */
+function Picture({
+  className,
+  src,
+  alt,
+  naturalWidth,
+  naturalHeight,
+  describedBy,
+  resolve,
+}: {
+  className: string;
+  src: string;
+  alt: string;
+  naturalWidth?: number;
+  naturalHeight?: number;
+  describedBy?: string;
+  resolve: AssetResolver;
+}) {
+  const url = resolve(src);
+  // An asset whose file has gone renders nothing. A src-less <img> is a broken
+  // icon for sighted learners and an announced-but-absent image for everyone
+  // else; the author is told separately, by preflight and the publish report.
+  if (!url) return null;
+
+  return (
+    <img
+      className={className}
+      src={url}
+      alt={alt}
+      // width/height reserve the space before the image arrives; the stylesheet
+      // keeps it fluid with max-width/height:auto.
+      {...(naturalWidth && naturalHeight ? { width: naturalWidth, height: naturalHeight } : {})}
+      // Lazy below the fold, but never so lazy that printing misses it.
+      loading="lazy"
+      decoding="async"
+      {...(describedBy ? { "aria-describedby": describedBy } : {})}
+    />
+  );
 }
 
 function McqView({
@@ -256,9 +329,11 @@ function McqView({
 function ScenarioView({
   block,
   interactionIndex,
+  resolveAsset,
 }: {
   block: Extract<Block, { type: "scenario" }>;
   interactionIndex?: number;
+  resolveAsset: AssetResolver;
 }) {
   return (
     <section
@@ -271,7 +346,14 @@ function ScenarioView({
     >
       <div className="vs-scenario__situation">{renderParagraphs(block.situation)}</div>
       {block.image?.src ? (
-        <img className="vs-image vs-image--wide" src={block.image.src} alt={block.image.alt} />
+        <Picture
+          className="vs-image vs-image--wide"
+          src={block.image.src}
+          alt={block.image.alt}
+          naturalWidth={block.image.naturalWidth}
+          naturalHeight={block.image.naturalHeight}
+          resolve={resolveAsset}
+        />
       ) : null}
       <h3 className="vs-scenario__prompt" id={`${block.id}-prompt`}>
         {block.prompt}

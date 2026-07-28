@@ -1,5 +1,6 @@
 import type { Lesson } from "@/schema/course";
 import { BlockView } from "./BlockView";
+import { passthroughResolver, type AssetResolver } from "./assets";
 
 export interface LessonViewProps {
   lesson: Lesson;
@@ -8,9 +9,16 @@ export interface LessonViewProps {
   /** Hidden until navigated to, in the published single-file output. */
   hidden?: boolean;
   headingId?: string;
+  resolveAsset?: AssetResolver;
 }
 
-export function LessonView({ lesson, interactionIndices, hidden, headingId }: LessonViewProps) {
+export function LessonView({
+  lesson,
+  interactionIndices,
+  hidden,
+  headingId,
+  resolveAsset = passthroughResolver,
+}: LessonViewProps) {
   return (
     <article
       className="vs-lesson"
@@ -25,7 +33,11 @@ export function LessonView({ lesson, interactionIndices, hidden, headingId }: Le
       </h1>
       {lesson.blocks.map((block) => (
         <div className="vs-block" key={block.id} data-vs-block-wrap={block.id}>
-          <BlockView block={block} interactionIndex={interactionIndices[block.id]} />
+          <BlockView
+            block={block}
+            interactionIndex={interactionIndices[block.id]}
+            resolveAsset={resolveAsset}
+          />
         </div>
       ))}
     </article>

@@ -38,9 +38,17 @@ export const ListBlock = BlockBase.extend({
   items: z.array(RichText).min(1),
 });
 
+/** Intrinsic pixel size, so markup can reserve space and avoid layout shift. */
+const Intrinsic = {
+  naturalWidth: z.number().int().min(0).optional(),
+  naturalHeight: z.number().int().min(0).optional(),
+};
+
 export const ImageBlock = BlockBase.extend({
   type: z.literal("image"),
+  /** Either `asset:<id>` for uploaded media, or an external https URL. */
   src: z.string(),
+  ...Intrinsic,
   /** Empty alt is only valid when `decorative` is true — enforced by preflight. */
   alt: z.string().default(""),
   decorative: z.boolean().default(false),
@@ -74,7 +82,7 @@ export const StepsBlock = BlockBase.extend({
         id,
         title: z.string(),
         body: RichText.default(""),
-        image: z.object({ src: z.string(), alt: z.string() }).optional(),
+        image: z.object({ src: z.string(), alt: z.string(), ...Intrinsic }).optional(),
       }),
     )
     .min(1),
@@ -120,7 +128,7 @@ export const ScenarioBlock = BlockBase.extend({
   type: z.literal("scenario"),
   situation: RichText,
   prompt: z.string().default("What do you do?"),
-  image: z.object({ src: z.string(), alt: z.string() }).optional(),
+  image: z.object({ src: z.string(), alt: z.string(), ...Intrinsic }).optional(),
   choices: z.array(ScenarioChoice).min(2),
   allowRetry: z.boolean().default(true),
   /** Name of the score bucket this decision feeds, e.g. "safety". */

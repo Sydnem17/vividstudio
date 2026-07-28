@@ -1,5 +1,6 @@
 import { renderToReadableStream } from "react-dom/server.edge";
 import { CourseDocument } from "@/renderer/CourseDocument";
+import { passthroughResolver, type AssetResolver } from "@/renderer/assets";
 import { learnerCss } from "@/renderer/styles";
 import type { Course } from "@/schema/course";
 import { buildRuntime } from "@/runtime/model";
@@ -8,8 +9,11 @@ import { playerScript } from "./bundle";
 export interface HtmlOptions {
   /** SCORM packages get a smaller suspend budget than a standalone page needs. */
   suspendBudget?: number;
-  /** Inlined rather than linked, so a single file is genuinely self-contained. */
-  inlineAssets?: boolean;
+  /**
+   * Turns `asset:` references into URLs for this destination — app routes for
+   * the preview, relative paths for a package.
+   */
+  resolveAsset?: AssetResolver;
 }
 
 /**
@@ -19,7 +23,9 @@ export interface HtmlOptions {
  */
 export async function renderCourseHtml(course: Course, options: HtmlOptions = {}): Promise<string> {
   const runtime = buildRuntime(course, options.suspendBudget ?? 3800);
-  const body = await renderToString(<CourseDocument course={course} />);
+  const body = await renderToString(
+    <CourseDocument course={course} resolveAsset={options.resolveAsset ?? passthroughResolver} />,
+  );
   const css = learnerCss(course.theme);
   const script = await playerScript();
 

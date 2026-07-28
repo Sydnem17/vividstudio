@@ -25,8 +25,11 @@ This is the Phase 1 core, plus the Phase 0 spike proven end to end.
 - **SCORM 1.2 publishing** — a valid `imsmanifest.xml` at the ZIP root, a
   compact resume-state codec built for the 4,096-character ceiling, and a player
   that tracks status, score, location and suspend data.
-- **Standalone web publishing** — one self-contained HTML file with no external
-  requests. Works from a web host, a shared folder or a USB drive.
+- **Standalone web publishing** — the course in one HTML file with its media
+  alongside. Works from a web host, a shared folder or a USB drive.
+- **Media that travels with the course** — images are uploaded, stored per
+  course, and copied into the package with relative paths and manifest entries.
+  A published course never depends on another website staying up.
 - **Accessibility as the product** — WCAG 2.2 AA defaults in the output and
   ATAG 2.0 thinking in the authoring interface: native semantics first, visible
   focus, 44px targets, live-region announcements, keyboard operation throughout,
@@ -73,15 +76,16 @@ learning-led block editor — is what we own.
 src/
 ├─ schema/      Zod content model. Course → sections → lessons → blocks,
 │               plus outcomes, theme tokens and completion rules.
-├─ renderer/    React components producing semantic HTML, and the learner
-│               stylesheet. Used by the canvas AND every published output.
+├─ renderer/    React components producing semantic HTML, the learner
+│               stylesheet, and asset-reference resolution. Used by the
+│               canvas AND every published output.
 ├─ runtime/     Dependency-free logic shared by the editor and the package:
 │               the suspend_data codec, the SCORM 1.2 SCO adapter, the runtime
 │               model projection, and the scoring/completion rules.
 ├─ publish/     HTML assembly, imsmanifest.xml, JSZip packaging, preflight,
 │               and the player (bundled from TypeScript at publish time).
 ├─ editor/      The studio: outline, canvas, contextual inspector, panels.
-├─ server/      File-backed course store and the seeded example.
+├─ server/      File-backed course store, media storage, and the seeded example.
 └─ app/         Next.js App Router pages and API routes.
 ```
 
@@ -101,6 +105,18 @@ SCO, so what is needed is the other half — discover the API the LMS exposed an
 talk to it defensively. That adapter lives in `src/runtime/scorm12.ts`.
 `scorm-again` is the right tool for the in-app LMS test harness, which is where
 it is headed.
+
+### How media reaches the learner
+
+Uploads are referenced in content as `asset:<id>`, never as a URL, and each
+destination supplies its own resolver: app routes in the editor and preview,
+relative paths inside a package. The author's content is therefore never
+rewritten per destination, and a course cannot end up pointing at
+`localhost` once it is inside an LMS.
+
+Referenced files — only referenced ones — are copied into the package and
+declared in the manifest. SVG uploads are refused: it is a document format that
+can carry script, and it would be served from our own origin.
 
 ### The constraint that shaped everything
 
@@ -122,7 +138,7 @@ re-sequencing the course does, and that is the safe behaviour.
 
 ## Testing
 
-76 tests across five suites:
+89 tests across six suites:
 
 | Suite | Covers |
 | --- | --- |
@@ -130,6 +146,7 @@ re-sequencing the course does, and that is the safe behaviour.
 | `tracking.test.ts` | Scoring, partial credit, completion rules, fingerprints |
 | `manifest.test.ts` | SCORM 1.2 manifest structure, mastery score, XML escaping |
 | `preflight.test.ts` | Contrast maths, accessibility and assessment findings |
+| `assets.test.ts` | Reference resolution across editor and package contexts |
 | `package.integration.test.ts` | A real package driven in Chromium under a mock LMS |
 
 The integration suite is the Phase 0 spike kept permanently: it publishes a
@@ -143,9 +160,10 @@ proves the content is correct; it cannot prove a particular LMS agrees.
 ## Roadmap
 
 **Phase 1 — the excellent core** *(largely complete)*
-Remaining: media library and image upload, PDF export via Playwright, reusable
-blocks and sections, version history, comments and review links, AI-assisted
-outlining and QA.
+Remaining: PDF export via Playwright, reusable blocks and sections, version
+history, comments and review links, AI-assisted outlining and QA. A media
+*library* — browsing and reusing an upload across several blocks — is still to
+come; today each image is chosen per block.
 
 **Phase 2 — next-level instructional authoring**
 Variables and states, a visual Logic Map for branching, scenario scoring across

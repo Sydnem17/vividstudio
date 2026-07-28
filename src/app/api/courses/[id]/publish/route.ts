@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { publish, type PublishTarget } from "@/publish/package";
+import { estimateSuspend, publish, type PublishTarget } from "@/publish/package";
+import { bundleAssets } from "@/publish/assets";
 import { runPreflight } from "@/publish/preflight";
-import { estimateSuspend } from "@/publish/package";
 import { getCourse } from "@/server/store";
 
 type Params = { params: Promise<{ id: string }> };
@@ -14,9 +14,15 @@ export async function GET(_request: Request, { params }: Params) {
   const course = await getCourse((await params).id);
   if (!course) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
+  const assets = await bundleAssets(course);
   return NextResponse.json({
     report: runPreflight(course),
     suspendEstimate: estimateSuspend(course),
+    assets: {
+      count: assets.files.length,
+      totalBytes: assets.totalBytes,
+      missing: assets.missing,
+    },
   });
 }
 
@@ -36,6 +42,8 @@ export async function POST(request: Request, { params }: Params) {
       "content-disposition": `attachment; filename="${result.filename}"`,
       "x-vivid-preflight": JSON.stringify(result.report.counts),
       "x-vivid-suspend-chars": String(result.suspendEstimate.characters),
+      "x-vivid-package-bytes": String(result.packageBytes),
+      "x-vivid-assets": String(result.assets.count),
     },
   });
 }
